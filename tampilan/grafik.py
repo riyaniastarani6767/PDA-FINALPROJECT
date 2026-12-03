@@ -241,7 +241,8 @@ def skala_fitur(stat: pd.DataFrame, judul: str):
                          "Rata": stat["mean"].values}).sort_values("Maks", ascending=False)
     chart = alt.Chart(data).mark_bar(cornerRadiusEnd=3, color=_p()["hijau"]).encode(
         y=alt.Y("Fitur:N", sort=None, title=None, axis=alt.Axis(labelLimit=220)),
-        x=alt.X("Maks:Q", title="Nilai maksimum (skala logaritmik)", scale=alt.Scale(type="log")),
+        x=alt.X("Maks:Q", title="Nilai maksimum (skala logaritmik)", scale=alt.Scale(type="log", domainMin=0.01)),
+        x2=alt.datum(0.01),  # batang mulai dari 0,01: pada skala log, batang dari 0 tidak dapat digambar
         tooltip=[alt.Tooltip("Fitur:N"), alt.Tooltip("Min:Q", format=".5g"), alt.Tooltip("Rata:Q", title="Rata-rata", format=".5g"),
                  alt.Tooltip("Maks:Q", title="Maksimum", format=".5g")],
     )
