@@ -23,6 +23,7 @@ from preprocessing.data import FITUR, label_fitur
 HIJAU = "#3D6F0C"
 
 
+# Fungsi _akumulasi_pohon ini menelusuri setiap node pada satu pohon dan menjumlahkan Information Gain setiap fitur.
 def _akumulasi_pohon(node: dict, n_total: int, skor: np.ndarray) -> None:
     """Menelusuri simpul internal pohon secara rekursif untuk menjumlahkan penurunan entropy."""
     if node.get("leaf", True):
@@ -33,6 +34,7 @@ def _akumulasi_pohon(node: dict, n_total: int, skor: np.ndarray) -> None:
     _akumulasi_pohon(node["right"], n_total, skor)
 
 
+# Fungsi hitung_feature_importance ini menghitung seberapa penting setiap fitur dari gabungan seluruh pohon Random Forest.
 def hitung_feature_importance(model_rf) -> np.ndarray:
     """
     Menghitung vektor feature importance (berukuran jumlah fitur) dari seluruh pohon
@@ -56,6 +58,7 @@ def hitung_feature_importance(model_rf) -> np.ndarray:
     return total
 
 
+# Fungsi tabel_feature_importance ini menyusun peringkat 30 fitur dari yang paling berpengaruh sampai yang paling kecil.
 def tabel_feature_importance(model_rf, fitur: list[str] = FITUR) -> pd.DataFrame:
     """
     Menyusun tabel urutan fitur paling berpengaruh pada Random Forest
@@ -78,6 +81,7 @@ def tabel_feature_importance(model_rf, fitur: list[str] = FITUR) -> pd.DataFrame
     return df
 
 
+# Fungsi plot_feature_importance ini membuat grafik batang fitur dengan feature importance tertinggi.
 def plot_feature_importance(tabel_fi: pd.DataFrame, top: int = 10, path=None):
     """
     Membuat grafik batang horizontal (horizontal bar chart) untuk menampilkan

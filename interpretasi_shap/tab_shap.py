@@ -13,6 +13,7 @@ from interpretasi_shap import shap_svm
 from preprocessing.data import FITUR
 
 
+# Fungsi tampilkan_shap_lokal ini menampilkan grafik dan tabel SHAP satu pasien di aplikasi Streamlit.
 def tampilkan_shap_lokal(hasil_lokal: dict, nilai_asli, top: int = 10, kunci: str = "lokal"):
     nilai_shap = np.asarray(hasil_lokal["shap"], dtype=float)
     fig = shap_svm.plot_lokal(nilai_shap, nilai_asli, top=top,
@@ -36,6 +37,7 @@ def tampilkan_shap_lokal(hasil_lokal: dict, nilai_asli, top: int = 10, kunci: st
                      hide_index=True, use_container_width=True, key=f"tabel_{kunci}")
 
 
+# Fungsi tampilkan_shap_global ini menampilkan summary plot dan peringkat fitur SHAP global di aplikasi Streamlit.
 def tampilkan_shap_global(data_global: dict, top: int = 15):
     kiri, kanan = st.columns([3, 2])
     with kiri:
@@ -52,5 +54,6 @@ def tampilkan_shap_global(data_global: dict, top: int = 15):
                      hide_index=True, use_container_width=True, height=560)
 
 
+# Fungsi nilai_shap_ke_dict ini mengubah nilai SHAP menjadi pasangan nama fitur dan nilainya.
 def nilai_shap_ke_dict(nilai_shap) -> dict:
     return {f: float(v) for f, v in zip(FITUR, np.asarray(nilai_shap, dtype=float))}

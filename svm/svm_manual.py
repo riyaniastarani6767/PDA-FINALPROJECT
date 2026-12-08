@@ -31,6 +31,9 @@ import numpy as np
 from scipy.optimize import minimize
 
 
+# Fungsi kernel_rbf ini digunakan untuk mengukur seberapa mirip dua pasien.
+# Semakin dekat nilai fitur kedua pasien, hasilnya semakin mendekati 1.
+# Kernel inilah yang membuat SVM bisa memisahkan data yang polanya tidak lurus.
 def kernel_rbf(A, B, gamma):
     """K(a, b) = exp(-gamma * ||a - b||^2) untuk setiap pasangan baris A dan B."""
     A = np.asarray(A, dtype=float)
@@ -39,7 +42,12 @@ def kernel_rbf(A, B, gamma):
     return np.exp(-gamma * np.maximum(jarak2, 0.0))
 
 
+# Class SVMManual ini adalah inti dari model SVM yang kami buat sendiri.
+# Di dalamnya ada proses training dengan algoritma SMO, proses testing untuk
+# menentukan kelas pasien, dan perhitungan probabilitas dengan Platt scaling.
 class SVMManual:
+    # Fungsi __init__ ini dijalankan pertama kali saat model dibuat, isinya hanya menyimpan
+    # pengaturan model, yaitu nilai C, gamma, toleransi, dan batas iterasi.
     def __init__(self, C=1.0, gamma="scale", tol=1e-3, max_iter=100_000,
                  probability=False, random_state=42):
         self.C = C
@@ -49,7 +57,9 @@ class SVMManual:
         self.probability = probability
         self.random_state = random_state
 
-    # ------------------------------------------------------------------ training
+    # Fungsi fit ini adalah proses training SVM. Label diubah dulu menjadi +1 dan -1,
+    # lalu dihitung kemiripan antar pasien dengan kernel RBF, kemudian SMO mencari
+    # nilai alpha. Pasien dengan alpha lebih dari 0 inilah yang menjadi support vector.
     def fit(self, X, y01):
         X = np.asarray(X, dtype=float)
         y = np.where(np.asarray(y01) == 1, 1.0, -1.0)          # langkah 2
@@ -70,6 +80,9 @@ class SVMManual:
             self._fit_platt(X, np.asarray(y01))
         return self
 
+    # Fungsi _smo ini adalah bagian optimasi SVM. Di setiap langkah, SMO memilih dua data
+    # yang paling melanggar syarat optimal, lalu memperbaiki nilai alpha keduanya.
+    # Proses diulang sampai semua syarat terpenuhi, kemudian nilai bias b dihitung.
     def _smo(self, K, y):
         """
         SMO dengan pemilihan pasangan pelanggar maksimum (maximal violating pair).
@@ -141,17 +154,23 @@ class SVMManual:
             b = float((yG[up].max() + yG[low].min()) / 2.0)
         return alpha, b, it
 
-    # ------------------------------------------------------------------ testing
+    # Fungsi decision_function ini menghitung nilai p(x), yaitu posisi pasien terhadap
+    # hyperplane. Nilainya diperoleh dari kemiripan pasien dengan setiap support vector
+    # yang dikalikan bobotnya, lalu ditambah bias b.
     def decision_function(self, X):
         """p(x) = sum_i (a_i y_i) K(x_i, x) + b."""
         Kx = kernel_rbf(X, self.support_vectors_, self.gamma_)
         return Kx @ self.dual_coef_ + self.intercept_
 
+    # Fungsi predict ini menentukan kelas pasien dari nilai p(x).
+    # Kalau p(x) positif, pasien diprediksi Malignant, selain itu diprediksi Benign.
     def predict(self, X):
         """p(x) > 0 -> Malignant (1), selain itu Benign (0)."""
         return (self.decision_function(X) > 0).astype(int)
 
-    # -------------------------------------------------------- probabilitas (Platt)
+    # Fungsi _fit_platt ini digunakan agar SVM bisa mengeluarkan persentase keyakinan.
+    # Data latih dibagi menjadi 5 bagian untuk mengumpulkan nilai p(x), lalu dicari
+    # parameter A dan B yang paling pas untuk mengubah p(x) menjadi probabilitas.
     def _fit_platt(self, X, y01, n_fold=5):
         """
         Parameter A dan B sigmoid diestimasi dari nilai p(x) out-of-fold
@@ -169,6 +188,8 @@ class SVMManual:
         # Target Platt (dengan koreksi prior)
         t = np.where(y01 == 1, (n_pos + 1.0) / (n_pos + 2.0), 1.0 / (n_neg + 2.0))
 
+        # Fungsi nll ini menghitung seberapa besar kesalahan probabilitas dari nilai A dan B
+        # yang sedang dicoba. Nilai A dan B terbaik adalah yang kesalahannya paling kecil.
         def nll(p):
             z = p[0] * f + p[1]
             return np.sum(t * np.logaddexp(0, z) + (1 - t) * np.logaddexp(0, -z))
@@ -176,6 +197,8 @@ class SVMManual:
         hasil = minimize(nll, x0=np.array([0.0, np.log((n_neg + 1.0) / (n_pos + 1.0))]), method="BFGS")
         self.prob_a_, self.prob_b_ = float(hasil.x[0]), float(hasil.x[1])
 
+    # Fungsi predict_proba ini mengubah nilai p(x) menjadi persentase Benign dan Malignant
+    # menggunakan fungsi sigmoid, sehingga hasilnya bisa ditampilkan di aplikasi.
     def predict_proba(self, X):
         if not hasattr(self, "prob_a_"):
             raise RuntimeError("Model dilatih tanpa probability=True.")

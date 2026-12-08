@@ -37,6 +37,9 @@ import math
 import numpy as np
 
 
+# Fungsi hitung_entropy ini digunakan untuk mengukur seberapa campur data di satu node.
+# Kalau isinya Benign semua atau Malignant semua, nilainya 0. Kalau campurannya
+# seimbang, nilainya mendekati 1. Nilai ini yang nanti dipakai untuk menilai pemisahan.
 def hitung_entropy(y: np.ndarray) -> float:
     """
     Menghitung nilai Entropy H(S) pada suatu simpul S (Persamaan 2.1):
@@ -53,6 +56,9 @@ def hitung_entropy(y: np.ndarray) -> float:
     return float(-np.sum(p * np.log2(p)))
 
 
+# Fungsi _entropy_biner_vektor ini sebenarnya sama dengan hitung_entropy, bedanya
+# fungsi ini menghitung entropy untuk banyak kandidat threshold sekaligus,
+# sehingga proses mencari pemisahan terbaik jadi jauh lebih cepat.
 def _entropy_biner_vektor(pos: np.ndarray, total: np.ndarray) -> np.ndarray:
     """Menghitung H(S) secara ter-vektorisasi untuk pemisahan biner (kelas 0 dan 1)."""
     p1 = pos / total
@@ -65,6 +71,9 @@ def _entropy_biner_vektor(pos: np.ndarray, total: np.ndarray) -> np.ndarray:
     return h
 
 
+# Fungsi hitung_information_gain ini digunakan untuk melihat seberapa bagus sebuah pemisahan.
+# Caranya, entropy sebelum dipisah dikurangi entropy setelah dipisah ke kiri dan kanan.
+# Semakin besar hasilnya, berarti pemisahannya semakin rapi.
 def hitung_information_gain(y: np.ndarray, mask_kiri: np.ndarray) -> float:
     """
     Menghitung Information Gain IG(S, A) dari pemisahan simpul S (Persamaan 2.2):
@@ -81,6 +90,9 @@ def hitung_information_gain(y: np.ndarray, mask_kiri: np.ndarray) -> float:
     return float(h_awal - h_split)
 
 
+# Fungsi _label_mayoritas ini digunakan saat sebuah node sudah menjadi leaf.
+# Leaf akan diberi label kelas yang paling banyak, dan kalau jumlahnya seri
+# kami pilih Malignant supaya kasus kanker tidak terlewat.
 def _label_mayoritas(y: np.ndarray) -> int:
     """
     Menentukan label mayoritas pada simpul daun (leaf).
@@ -92,9 +104,14 @@ def _label_mayoritas(y: np.ndarray) -> int:
     return 1 if n_pos >= n_neg else 0
 
 
+# Class RandomForestManual ini adalah inti dari model Random Forest yang kami buat sendiri.
+# Di dalamnya ada proses training untuk membangun 100 pohon keputusan,
+# dan proses testing untuk memprediksi pasien dengan cara voting dari semua pohon.
 class RandomForestManual:
     """Implementasi algoritma Random Forest"""
 
+    # Fungsi __init__ ini dijalankan pertama kali saat model dibuat, isinya hanya menyimpan
+    # pengaturan model, seperti jumlah pohon, kedalaman pohon, dan jumlah fitur acak.
     def __init__(
         self,
         n_estimators: int = 100,
@@ -110,6 +127,9 @@ class RandomForestManual:
         self.random_state = int(random_state)
         self.trees: list[dict] = []
 
+    # Fungsi _jumlah_fitur_kandidat ini menentukan berapa fitur yang boleh dicoba di setiap node.
+    # Kami memakai sqrt, jadi dari 30 fitur hanya 5 fitur acak yang dicoba,
+    # supaya setiap pohon berbeda satu sama lain.
     def _jumlah_fitur_kandidat(self, n_features: int) -> int:
         """Menentukan jumlah fitur acak m pada setiap simpul"""
         if self.max_features is None:
@@ -125,6 +145,9 @@ class RandomForestManual:
         return max(1, min(int(self.max_features), n_features))
 
     # training
+    # Fungsi fit ini adalah proses training Random Forest. Untuk setiap pohon, data latih
+    # diambil secara acak dengan pengembalian (bootstrap), lalu dibangun satu pohon keputusan.
+    # Setelah 100 pohon selesai, dihitung juga fitur mana yang paling berpengaruh.
     def fit(self, X, y) -> RandomForestManual:
         """
         Melatih model Random Forest (Flowchart Gambar 3.8):
@@ -169,6 +192,9 @@ class RandomForestManual:
 
         return self
 
+    # Fungsi _bangun_pohon ini membangun satu pohon keputusan dari atas ke bawah.
+    # Di setiap node dicek dulu apakah sudah harus berhenti; kalau belum, data dipisah
+    # menjadi cabang kiri dan kanan, lalu proses yang sama diulang di setiap cabang.
     def _bangun_pohon(
         self,
         X: np.ndarray,
@@ -246,6 +272,9 @@ class RandomForestManual:
             "right": anak_kanan,
         }
 
+    # Fungsi _cari_split_terbaik ini mencari cara memisahkan data yang paling bagus di sebuah node.
+    # Setiap fitur kandidat dicoba dengan berbagai nilai batas (threshold),
+    # lalu dipilih pasangan fitur dan threshold yang Information Gain-nya paling tinggi.
     def _cari_split_terbaik(
         self,
         X: np.ndarray,
@@ -297,6 +326,9 @@ class RandomForestManual:
         return fitur_terbaik, threshold_terbaik, ig_terbaik
 
     #  testing
+    # Fungsi _telusuri_pohon ini dipakai saat prediksi untuk satu pohon.
+    # Data pasien dibawa dari atas pohon, dibandingkan dengan threshold di setiap node,
+    # belok kiri atau kanan, sampai tiba di leaf yang berisi tebakan pohon tersebut.
     @staticmethod
     def _telusuri_pohon(x: np.ndarray, node: dict) -> int:
         """
@@ -310,6 +342,8 @@ class RandomForestManual:
                 node = node["right"]
         return int(node["label"])
 
+    # Fungsi _kumpulkan_suara ini mengumpulkan tebakan dari 100 pohon untuk setiap pasien.
+    # Jadi setiap pasien punya 100 suara, isinya Benign atau Malignant.
     def _kumpulkan_suara(self, X: np.ndarray) -> np.ndarray:
         """
         Mengumpulkan hasil prediksi (votes) dari seluruh pohon untuk setiap sampel X.
@@ -326,6 +360,8 @@ class RandomForestManual:
                 votes[i, j] = self._telusuri_pohon(xi, pohon)
         return votes
 
+    # Fungsi predict_proba ini mengubah suara pohon menjadi persentase.
+    # Misalnya 99 dari 100 pohon memilih Malignant, maka probabilitas Malignant-nya 99%.
     def predict_proba(self, X) -> np.ndarray:
         """
         Menghitung probabilitas kelas [P(Benign=0), P(Malignant=1)] untuk setiap sampel
@@ -335,6 +371,9 @@ class RandomForestManual:
         p_malignant = votes.mean(axis=1)
         return np.column_stack([1.0 - p_malignant, p_malignant])
 
+    # Fungsi predict ini menentukan hasil akhir dengan majority voting.
+    # Kalau setengah atau lebih pohon memilih Malignant, pasien diprediksi Malignant,
+    # selain itu diprediksi Benign.
     def predict(self, X) -> np.ndarray:
         """
         Memprediksi label kelas (0 = Benign, 1 = Malignant) menggunakan Majority Voting
