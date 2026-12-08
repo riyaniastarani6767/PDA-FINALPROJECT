@@ -124,10 +124,10 @@ with tab4:
         n = st.slider("Jumlah fitur ditampilkan", 5, 30, 15, key="n_fi")
         top = fi.head(n)
         st.altair_chart(grafik.batang_horizontal(top["nama"], top["importance"], f"{n} Fitur Terpenting — Random Forest",
-                                           "Feature importance (mean decrease impurity)"), use_container_width=True)
+                                           "Feature importance (penurunan Entropy / Information Gain)"), use_container_width=True)
         catatan(f"Fitur paling berpengaruh pada Random Forest adalah <b>{fi.iloc[0]['nama']}</b> "
                 f"({fi.iloc[0]['importance']:.4f}), diikuti <b>{fi.iloc[1]['nama']}</b> dan <b>{fi.iloc[2]['nama']}</b>. "
-                "Nilai importance dihitung dari rata-rata penurunan impurity (Gini) setiap kali fitur dipakai untuk "
+                "Nilai importance dihitung dari rata-rata penurunan Entropy (Information Gain) setiap kali fitur dipakai untuk "
                 "memecah simpul, lalu dinormalkan sehingga total = 1.")
         with st.expander("Tabel lengkap 30 fitur"):
             st.dataframe(fi[["peringkat", "nama", "fitur", "importance"]].rename(columns={

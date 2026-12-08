@@ -34,18 +34,22 @@ SEED = 42  # agar hasil sampling coalition SHAP dapat diulang (reproducible)
 MERAH, HIJAU = "#D97706", "#3D6F0C"
 
 
+# Fungsi buat_background ini meringkas data latih menjadi 20 titik dengan k-means sebagai pembanding perhitungan SHAP.
 def buat_background(X_latih_scaled, k: int = JUMLAH_BACKGROUND):
     """Langkah 2: ringkas data latih menjadi k titik dengan k-means."""
     return shap.kmeans(np.asarray(X_latih_scaled, dtype=float), k)
 
 
+# Fungsi buat_explainer ini menyiapkan KernelExplainer SHAP dari model SVM dan data background.
 def buat_explainer(model_svm, background):
     """KernelExplainer hanya membutuhkan fungsi prediksi model (model-agnostic)."""
+    # Fungsi fungsi_prediksi ini memberi SHAP probabilitas Malignant dari model SVM.
     def fungsi_prediksi(X):
         return model_svm.predict_proba(X)[:, 1]
     return shap.KernelExplainer(fungsi_prediksi, background)
 
 
+# Fungsi jelaskan_lokal ini menghitung nilai SHAP untuk satu pasien, yaitu kontribusi setiap fitur pada hasil prediksinya.
 def jelaskan_lokal(explainer, x_scaled, nsamples="auto") -> dict:
     """SHAP untuk satu pasien (local explanation) + cek local accuracy."""
     x = np.asarray(x_scaled, dtype=float).reshape(1, -1)
@@ -63,6 +67,7 @@ def jelaskan_lokal(explainer, x_scaled, nsamples="auto") -> dict:
     }
 
 
+# Fungsi jelaskan_global ini menghitung nilai SHAP untuk banyak pasien sekaligus untuk melihat pola secara keseluruhan.
 def jelaskan_global(explainer, X_scaled, nsamples=1000) -> np.ndarray:
     """SHAP untuk banyak pasien (global explanation). Baris = pasien, kolom = fitur."""
     np.random.seed(SEED)
@@ -72,6 +77,7 @@ def jelaskan_global(explainer, X_scaled, nsamples=1000) -> np.ndarray:
     return np.asarray(nilai)
 
 
+# Fungsi tabel_lokal ini menyusun tabel nilai SHAP satu pasien beserta arah pengaruhnya ke Malignant atau Benign.
 def tabel_lokal(nilai_shap, nilai_asli, fitur=FITUR) -> pd.DataFrame:
     df = pd.DataFrame({
         "Fitur": [label_fitur(f) for f in fitur],
@@ -83,6 +89,7 @@ def tabel_lokal(nilai_shap, nilai_asli, fitur=FITUR) -> pd.DataFrame:
     return df.reindex(df["Nilai SHAP"].abs().sort_values(ascending=False).index).reset_index(drop=True)
 
 
+# Fungsi ranking_global ini mengurutkan fitur berdasarkan rata-rata nilai SHAP mutlak, dari yang paling berpengaruh.
 def ranking_global(matriks_shap, fitur=FITUR) -> pd.DataFrame:
     """Urutan fitur berdasarkan rata-rata |SHAP| (Rumusan Masalah 2 untuk SVM)."""
     df = pd.DataFrame({"fitur": fitur, "mean_abs_shap": np.abs(matriks_shap).mean(axis=0)})
@@ -92,6 +99,7 @@ def ranking_global(matriks_shap, fitur=FITUR) -> pd.DataFrame:
     return df
 
 
+# Fungsi plot_lokal ini membuat grafik batang SHAP satu pasien, kuning ke Malignant dan hijau ke Benign.
 def plot_lokal(nilai_shap, nilai_asli, fitur=FITUR, top=10, judul=None, path=None):
     df = tabel_lokal(nilai_shap, nilai_asli, fitur).head(top).iloc[::-1]
     fig, ax = plt.subplots(figsize=(8, 0.42 * top + 1.3))
@@ -111,6 +119,7 @@ def plot_lokal(nilai_shap, nilai_asli, fitur=FITUR, top=10, judul=None, path=Non
     return fig
 
 
+# Fungsi plot_summary ini membuat SHAP summary plot untuk melihat pengaruh fitur pada seluruh pasien data uji.
 def plot_summary(matriks_shap, X_asli, fitur=FITUR, top=15, path=None):
     """SHAP summary plot (global explanation)."""
     plt.figure()
@@ -126,6 +135,7 @@ def plot_summary(matriks_shap, X_asli, fitur=FITUR, top=15, path=None):
     return fig
 
 
+# Fungsi plot_global_bar ini membuat grafik batang fitur paling berpengaruh pada SVM berdasarkan nilai SHAP.
 def plot_global_bar(ranking: pd.DataFrame, top=10, path=None):
     data = ranking.head(top).iloc[::-1]
     fig, ax = plt.subplots(figsize=(8, 0.45 * top + 1.2))

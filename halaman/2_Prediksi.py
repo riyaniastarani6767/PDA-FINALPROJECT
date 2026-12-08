@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
+import time
 
 import numpy as np
 import pandas as pd
@@ -28,9 +30,8 @@ from basis_data.database import id_pasien_dari_prediksi
 from utils.ui_storage import jalankan_penyimpanan_sekali
 
 PILIHAN_MODEL = {
-    "Bandingkan Random Forest & SVM": ["Random Forest", "Support Vector Machine"],
-    "Random Forest saja": ["Random Forest"],
-    "SVM saja": ["Support Vector Machine"],
+    "SVM": ["Support Vector Machine"],
+    "Random Forest": ["Random Forest"],
 }
 METODE = [":material/table_rows: Pilih contoh pasien dari dataset", ":material/edit_note: Isi manual 30 fitur",
           ":material/upload_file: Unggah file CSV (banyak pasien)"]
@@ -58,6 +59,28 @@ def _tabel_fitur_pasien(nilai: dict) -> pd.DataFrame:
     )
 
 
+def _baca_angka(teks) -> tuple:
+    """Membaca isian manual. Hanya angka dan satu koma desimal. Hasil: (nilai atau None, pesan salah atau None)."""
+    t = "" if teks is None else str(teks)
+    if t.strip() == "":
+        return None, None
+    if " " in t:
+        return None, "Tidak boleh ada spasi. Contoh: 12,5"
+    if "-" in t:
+        return None, "Nilai tidak boleh negatif."
+    if "." in t:
+        return None, "Gunakan koma (,) untuk desimal, bukan titik. Contoh: 12,5"
+    if t.count(",") > 1:
+        return None, "Koma hanya boleh satu. Contoh: 12,5"
+    if not re.fullmatch(r"[0-9]+(,[0-9]+)?", t):
+        return None, "Hanya boleh angka. Contoh: 12,5"
+    return float(t.replace(",", ".")), None
+
+
+def _ke_teks(v) -> str:
+    return f"{float(v):.6g}".replace(".", ",")
+
+
 # ---------------------------------------------------------------------------
 kepala(
     "Prediksi Tumor Payudara",
@@ -75,16 +98,15 @@ if not model_siap:
     st.stop()
 
 # ---------------------------------------------------------------- Langkah 1
-langkah(1, "Pilih model klasifikasi", "Disarankan membandingkan kedua model agar hasilnya bisa dicek silang.")
+langkah(1, "Pilih model klasifikasi", "Pilih salah satu model yang akan dipakai untuk prediksi.")
 pilihan = st.radio(
     "Model yang digunakan",
     list(PILIHAN_MODEL),
     horizontal=True,
     key="pilihan_model",
     captions=[
-        "Prediksi dengan dua model sekaligus",
-        "Ensemble 100 pohon keputusan",
         "Kernel RBF — model terbaik (recall tertinggi)",
+        "Ensemble 100 pohon keputusan",
     ],
     label_visibility="collapsed",
 )
@@ -130,7 +152,7 @@ elif metode == METODE[1]:
 
     def _isi(sumber_nilai: dict | None) -> None:
         for f in FITUR:
-            st.session_state[f"m_{f}"] = None if sumber_nilai is None else float(sumber_nilai[f])
+            st.session_state[f"m_{f}"] = "" if sumber_nilai is None else _ke_teks(sumber_nilai[f])
 
     contoh_b = df_data[df_data.diagnosis == "B"].iloc[0]
     contoh_m = df_data[df_data.diagnosis == "M"].iloc[0]
@@ -143,6 +165,7 @@ elif metode == METODE[1]:
     t4.button("Kosongkan semua", on_click=_isi, args=(None,), use_container_width=True)
 
     nilai_manual = {}
+    salah_manual = {}
     tab_mean, tab_se, tab_worst = st.tabs(["Mean (rata-rata)", "Standard Error (SE)", "Worst (terburuk)"])
     for tab, variasi in ((tab_mean, "mean"), (tab_se, "se"), (tab_worst, "worst")):
         with tab:
@@ -151,31 +174,33 @@ elif metode == METODE[1]:
                 f = f"{k}_{variasi}"
                 r = rentang.loc[f]
                 with kolom[i % 2]:
-                    nilai_manual[f] = st.number_input(
+                    teks = st.text_input(
                         f"{sumber.ARTI_KARAKTERISTIK[k][0]} — {label_fitur(f)}",
-                        value=None,
-                        step=float(10 ** np.floor(np.log10(max(r["median"], 1e-6))) / 10),
-                        format="%.5f",
                         key=f"m_{f}",
-                        placeholder=f"contoh: {r['median']:.4g}",
-                        help=f"{sumber.arti_fitur(f)} Rentang pada dataset: {r['min']:.4g} – {r['max']:.4g}.",
+                        placeholder=f"contoh: {_ke_teks(r['median'])}",
+                        help=f"{sumber.arti_fitur(f)} Rentang pada dataset: {_ke_teks(r['min'])} – {_ke_teks(r['max'])}. "
+                             "Gunakan koma untuk desimal, misalnya 12,5.",
                     )
-    terisi = sum(v is not None for v in nilai_manual.values())
-    if terisi < len(FITUR):
-        kosong = [label_fitur(f) for f, v in nilai_manual.items() if v is None]
-        st.warning(f"Baru {terisi} dari 30 fitur terisi. Belum diisi: {', '.join(kosong[:6])}"
-                   f"{' …' if len(kosong) > 6 else ''}. Periksa ketiga tab (Mean, SE, Worst).")
+                    nilai_manual[f], pesan = _baca_angka(teks)
+                    if pesan:
+                        salah_manual[f] = pesan
+                        st.error(pesan, icon=":material/error:")
+    benar = sum(v is not None for v in nilai_manual.values())
+    if benar < len(FITUR):
+        perbaiki = [label_fitur(f) for f in salah_manual]
+        kosong = [label_fitur(f) for f, v in nilai_manual.items() if v is None and f not in salah_manual]
+        pesan = f"{benar} dari 30 kotak sudah benar."
+        if perbaiki:
+            pesan += f" Perbaiki: {', '.join(perbaiki[:6])}{', dll' if len(perbaiki) > 6 else ''}."
+        if kosong:
+            pesan += f" Belum diisi: {', '.join(kosong[:6])}{', dll' if len(kosong) > 6 else ''}."
+        st.warning(pesan + " Periksa ketiga tab (Mean, SE, Worst).")
     elif validasi_satu_pasien(nilai_manual):
         for pesan in validasi_satu_pasien(nilai_manual):
             st.error(pesan + " Perbaiki nilai tersebut sebelum menjalankan prediksi.")
     else:
-        st.success("Ke-30 fitur sudah terisi. Lanjutkan ke langkah 3.")
+        st.success("Ke-30 fitur sudah terisi dengan benar. Lanjutkan ke langkah 3.")
         input_tunggal = {f: float(v) for f, v in nilai_manual.items()}
-        luar = [label_fitur(f) for f, v in input_tunggal.items()
-                if v < rentang.at[f, "min"] * 0.5 or v > rentang.at[f, "max"] * 1.5]
-        if luar:
-            catatan("Beberapa nilai jauh di luar rentang dataset (" + ", ".join(luar[:5]) +
-                    "). Prediksi tetap dapat dijalankan, tetapi hasilnya kurang dapat dipercaya.", kuning=True)
 
 else:
     metode_db = "csv"
@@ -241,6 +266,7 @@ if not ada_input:
     st.caption("Tombol aktif setelah data pasien lengkap/valid pada langkah 2.")
 
 if jalan:
+    st.session_state.waktu_mulai = time.perf_counter()  # NF-02: ukur waktu prediksi + SHAP
     with st.spinner("Memproses data dan menjalankan model..."):
         if batch_df is not None:
             respons = {m: predict_batch(batch_df, m, "csv") for m in model_dipakai}
@@ -320,7 +346,7 @@ def _tampilkan_fi() -> None:
         return
     top = fi.head(10)
     fig = grafik.batang_horizontal(top["nama"], top["importance"], "10 Fitur Terpenting — Random Forest",
-                                   "Feature importance (mean decrease impurity)")
+                                   "Feature importance (penurunan Entropy / Information Gain)")
     st.altair_chart(fig, use_container_width=True)
     st.caption("Feature importance bersifat **global**: menunjukkan fitur yang paling sering dan paling efektif "
                "dipakai pohon-pohon Random Forest untuk memisahkan kelas pada seluruh data latih.")
@@ -350,6 +376,7 @@ if hasil is not None and hasil["jenis"] == "tunggal":
         st.markdown(f"Diagnosis asli pasien pada dataset: **{hasil['label_asli']}** — "
                     + (":material/check_circle: prediksi **sesuai**" if cocok else ":material/cancel: ada prediksi yang **tidak sesuai**"))
     _pesan_simpan(hasil["simpan"])
+    slot_waktu = st.empty()
 
     st.markdown("## Mengapa model memprediksi demikian?")
     if "Random Forest" in respons:
@@ -362,6 +389,11 @@ if hasil is not None and hasil["jenis"] == "tunggal":
         _tampilkan_shap(hasil["fitur"], "pasien ini", "tunggal")
     with tab_fi:
         _tampilkan_fi()
+    if jalan and st.session_state.get("waktu_mulai") is not None:
+        hasil["waktu"] = time.perf_counter() - st.session_state.pop("waktu_mulai")
+    if hasil.get("waktu") is not None:
+        detik = f"{hasil['waktu']:.2f}".replace(".", ",")
+        slot_waktu.caption(f":material/timer: Waktu proses prediksi dan SHAP: **{detik} detik**")
 
 elif hasil is not None and hasil["jenis"] == "batch":
     st.markdown("## Hasil prediksi CSV")

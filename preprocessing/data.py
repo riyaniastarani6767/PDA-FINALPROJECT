@@ -48,15 +48,15 @@ LABEL_KELAS = {1: "Malignant", 0: "Benign"}
 RANDOM_STATE = 42
 
 
+# Fungsi label_fitur ini mengubah nama kolom menjadi nama yang mudah dibaca, misalnya radius_mean menjadi Radius (mean).
 def label_fitur(nama: str) -> str:
     """Nama fitur yang mudah dibaca, contoh: 'radius_mean' -> 'Radius (mean)'."""
     k, v = nama.rsplit("_", 1)
     return f"{NAMA_KARAKTERISTIK.get(k, k)} ({v.upper() if v == 'se' else v})"
 
 
-# ---------------------------------------------------------------------------
 # 1. Memuat dataset (Data Understanding)
-# ---------------------------------------------------------------------------
+# Fungsi _rapikan_kolom ini menyeragamkan nama kolom dataset agar spasi diganti garis bawah dan semuanya huruf kecil.
 def _rapikan_kolom(df: pd.DataFrame) -> pd.DataFrame:
     """Menyeragamkan nama kolom, misalnya 'concave points_mean' -> 'concave_points_mean'."""
     df = df.copy()
@@ -64,6 +64,7 @@ def _rapikan_kolom(df: pd.DataFrame) -> pd.DataFrame:
     return df.loc[:, ~df.columns.str.startswith("unnamed")]
 
 
+# Fungsi muat_dataset ini membaca dataset Breast Cancer Wisconsin dari folder data agar siap diolah.
 def muat_dataset() -> pd.DataFrame:
     """
     Memuat dataset dengan urutan prioritas:
@@ -97,6 +98,7 @@ def muat_dataset() -> pd.DataFrame:
     return df
 
 
+# Fungsi cek_kualitas ini memeriksa kualitas data, seperti jumlah data, nilai kosong, dan data duplikat.
 def cek_kualitas(df: pd.DataFrame) -> dict:
     """Ringkasan kualitas data untuk tahap Data Understanding (Subbab 3.2.2)."""
     dist = df["diagnosis"].value_counts()
@@ -112,9 +114,8 @@ def cek_kualitas(df: pd.DataFrame) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # 2. Data Preparation berdasarkan hasil EDA
-# ---------------------------------------------------------------------------
+# Fungsi bersihkan ini membuang kolom ID dan mengubah label diagnosis menjadi angka, Malignant = 1 dan Benign = 0.
 def bersihkan(df: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
     """Menghapus kolom ID dan mengubah label target: Malignant = 1, Benign = 0."""
     X = df[FITUR].astype(float).reset_index(drop=True)
@@ -122,6 +123,7 @@ def bersihkan(df: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
     return X, y
 
 
+# Fungsi rencana_preprocessing ini menyusun langkah preprocessing berdasarkan temuan EDA beserta alasannya.
 def rencana_preprocessing(hasil_eda: dict) -> list[dict]:
     """
     Menyusun langkah Data Preparation dari temuan EDA.
@@ -170,13 +172,16 @@ def rencana_preprocessing(hasil_eda: dict) -> list[dict]:
     ]
 
 
+# Class ImputerMedianManual ini mengisi nilai kosong dengan nilai median setiap fitur dari data latih.
 class ImputerMedianManual:
     """Mengisi nilai kosong dengan median setiap fitur yang dihitung dari data latih."""
 
+    # Fungsi fit ini menghitung nilai median setiap fitur dari data latih.
     def fit(self, X):
         self.median_ = np.nanmedian(np.asarray(X, dtype=float), axis=0)
         return self
 
+    # Fungsi transform ini mengganti nilai kosong dengan median yang sudah dihitung.
     def transform(self, X):
         X = np.array(X, dtype=float, copy=True)
         baris, kolom = np.where(np.isnan(X))
@@ -184,6 +189,7 @@ class ImputerMedianManual:
         return X
 
 
+# Class StandardScalerManual ini menyamakan skala 30 fitur dengan z-score, z = (x - mean) / standar deviasi.
 class StandardScalerManual:
     """
     Standardisasi z-score: z = (x - mu) / sigma.
@@ -191,6 +197,7 @@ class StandardScalerManual:
     data uji dan data pasien baru (mencegah data leakage).
     """
 
+    # Fungsi fit ini menghitung mean dan standar deviasi setiap fitur hanya dari data latih.
     def fit(self, X):
         X = np.asarray(X, dtype=float)
         self.mean_ = X.mean(axis=0)
@@ -198,13 +205,16 @@ class StandardScalerManual:
         self.scale_[self.scale_ == 0] = 1.0
         return self
 
+    # Fungsi transform ini mengubah data menjadi z-score memakai mean dan standar deviasi dari data latih.
     def transform(self, X):
         return (np.asarray(X, dtype=float) - self.mean_) / self.scale_
 
+    # Fungsi fit_transform ini menjalankan fit lalu transform sekaligus pada data latih.
     def fit_transform(self, X):
         return self.fit(X).transform(X)
 
 
+# Fungsi _jumlah_uji_per_kelas ini menghitung berapa data uji yang diambil dari kelas Benign dan Malignant agar proporsinya seimbang.
 def _jumlah_uji_per_kelas(n_kelas: dict, n_uji: int) -> dict:
     """Membagi jumlah data uji ke setiap kelas secara proporsional (sisa terbesar)."""
     total = sum(n_kelas.values())
@@ -216,6 +226,7 @@ def _jumlah_uji_per_kelas(n_kelas: dict, n_uji: int) -> dict:
     return hasil
 
 
+# Fungsi bagi_stratified ini membagi data menjadi 80% data latih dan 20% data uji dengan proporsi kelas yang tetap sama.
 def bagi_stratified(X, y, test_size: float = 0.2, random_state: int = RANDOM_STATE):
     """
     Pembagian hold-out stratified secara manual (569 data -> 455 latih, 114 uji).
@@ -242,6 +253,7 @@ def bagi_stratified(X, y, test_size: float = 0.2, random_state: int = RANDOM_STA
 bagi_data = bagi_stratified
 
 
+# Fungsi stratified_kfold ini membagi data latih menjadi k fold dengan proporsi kelas yang sama di setiap fold untuk cross validation.
 def stratified_kfold(y, n_splits: int = 10, n_repeats: int = 1, random_state: int = RANDOM_STATE):
     """
     Stratified K-Fold manual (Subbab 2.1.6 dan 3.5.2.1).
@@ -267,6 +279,7 @@ def stratified_kfold(y, n_splits: int = 10, n_repeats: int = 1, random_state: in
             yield ulang + 1, i + 1, np.setdiff1d(semua, uji), uji
 
 
+# Fungsi siapkan_data ini menjalankan seluruh tahap preprocessing, dari pembersihan, pembagian data, sampai standardisasi.
 def siapkan_data(df: pd.DataFrame, hasil_eda: dict, test_size: float = 0.2,
                  random_state: int = RANDOM_STATE) -> dict:
     """
@@ -312,9 +325,8 @@ def siapkan_data(df: pd.DataFrame, hasil_eda: dict, test_size: float = 0.2,
     }
 
 
-# ---------------------------------------------------------------------------
 # 3. Validasi data masukan aplikasi (F-02, F-04, F-05)
-# ---------------------------------------------------------------------------
+# Fungsi validasi_satu_pasien ini memeriksa 30 nilai input manual agar tidak ada yang kosong atau negatif.
 def validasi_satu_pasien(nilai: dict) -> list[str]:
     """Memeriksa 30 fitur input manual. Mengembalikan daftar pesan kesalahan (kosong = valid)."""
     kosong = [label_fitur(f) for f in FITUR if nilai.get(f) is None or pd.isna(nilai.get(f))]
@@ -327,6 +339,7 @@ def validasi_satu_pasien(nilai: dict) -> list[str]:
     return []
 
 
+# Fungsi validasi_csv ini memeriksa file CSV yang diunggah, mulai dari kelengkapan kolom, nilai angka, nilai kosong, sampai nilai negatif.
 def validasi_csv(df: pd.DataFrame) -> tuple[pd.DataFrame | None, list[str]]:
     """
     Memeriksa file CSV yang diunggah:
